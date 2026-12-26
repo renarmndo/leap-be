@@ -1,0 +1,61 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: leap-be-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-leap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-leap_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-leap_db}
+      TZ: ${TZ:-Asia/Jakarta}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-leap} -d ${POSTGRES_DB:-leap_db}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - leap-be-net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    container_name: leap-be-api
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_PORT: ${APP_PORT:-8080}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
+      DATABASE_URL: postgres://${POSTGRES_USER:-leap}:${POSTGRES_PASSWORD:-leap_dev_password}@db:5432/${POSTGRES_DB:-leap_db}?sslmode=disable&TimeZone=Asia/Jakarta
+      JWT_SECRET: ${JWT_SECRET:-change-this-to-a-long-random-secret}
+      TZ: ${TZ:-Asia/Jakarta}
+    ports:
+      - "${APP_PORT:-8080}:${APP_PORT:-8080}"
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - leap-be-net
+
+volumes:
+  postgres_data:
+  go_mod_cache:
+
+networks:
+  leap-be-net:
+    driver: bridge
